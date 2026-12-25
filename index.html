@@ -56,6 +56,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 label.f{display:block;font-size:14px;font-weight:700;color:var(--mute);margin:12px 0 6px}
 select,.txt{width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:0 12px;font-size:16px}
 .row2{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+.row2.dn{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+input[type=date].txt{padding:0 8px}
 .splithd{display:flex;justify-content:space-between;align-items:center;margin:20px 0 8px}
 .splithd b{font-size:15px}
 .rem{font-size:14px;font-weight:800;padding:6px 12px;border-radius:999px;background:var(--rcbg);color:var(--rc);white-space:nowrap}
@@ -183,7 +185,8 @@ select,.txt{width:100%;min-height:48px;border:1px solid var(--line);border-radiu
     <div><label class="f" for="sMethod">Payment</label><select id="sMethod"><option>UPI</option><option>Cash</option></select></div>
     <div><label class="f" for="sCat">Category</label><select id="sCat"><option>Personal</option><option>Office Snacks</option><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Travel</option><option>Others</option></select></div>
   </div>
-  <div id="sNoteWrap" class="hide"><label class="f" for="sNote">Note (optional)</label><input id="sNote" class="txt" placeholder="What was it for?" maxlength="200"></div>
+  <div class="row2 dn"><div><label class="f" for="sDate">Date</label><input id="sDate" class="txt" type="date"></div><div><label class="f" for="sNote">Note (optional)</label><input id="sNote" class="txt" placeholder="What was it for?" maxlength="200"></div></div>
+  <p id="sDateHint" class="hint hide"></p>
   <div class="splithd"><b id="splitTitle">Split</b><span id="rem" class="rem">Remaining ₹0</span></div>
   <div id="people" class="people"></div>
   <button id="fillMe" class="fill hide" type="button">Put the remaining on Me</button>
@@ -198,7 +201,8 @@ select,.txt{width:100%;min-height:48px;border:1px solid var(--line);border-radiu
     <div><label class="f" for="rMethod">Payment</label><select id="rMethod"><option>UPI</option><option>Cash</option></select></div>
     <div><label class="f" for="rFrom">Received from</label><select id="rFrom"></select></div>
   </div>
-  <div id="rNoteWrap" class="hide"><label class="f" for="rNote">Note (optional)</label><input id="rNote" class="txt" placeholder="Who or what was it?" maxlength="200"></div>
+  <div class="row2 dn"><div><label class="f" for="rDate">Date</label><input id="rDate" class="txt" type="date"></div><div><label class="f" for="rNote">Note (optional)</label><input id="rNote" class="txt" placeholder="Anything to remember" maxlength="200"></div></div>
+  <p id="rDateHint" class="hint hide"></p>
   <button id="rBtn" class="btn" disabled>Submit received</button>
 </section>
 
@@ -214,15 +218,18 @@ select,.txt{width:100%;min-height:48px;border:1px solid var(--line);border-radiu
 
 <script>
 {
-const VERSION='1.0';
+const VERSION='1.2';
 const $=id=>document.getElementById(id);
-const SHARED=['Office Snacks','Breakfast','Lunch','Dinner'];
+const SHARED=['Office Snacks','Breakfast','Lunch','Dinner','Travel','Others'];
 const RECV_OTHER=['Office','Others'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const digits=el=>{el.value=el.value.replace(/\D/g,'').replace(/^0+(?=\d)/,'').slice(0,9)};
 const num=v=>parseInt(v,10)||0;
 const pad=n=>String(n).padStart(2,'0');
 const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const todayStr=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const timeStr=()=>{const d=new Date();return `${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const showDay=s=>`${s.slice(8,10)}-${s.slice(5,7)}-${s.slice(0,4)}`;
 const nowStr=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
 const show=s=>/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s)?`${s.slice(8,10)}-${s.slice(5,7)}-${s.slice(0,4)} ${s.slice(11)}`:s;
 const monthOf=s=>MONTHS[+s.slice(5,7)-1]+' '+s.slice(0,4);
@@ -265,11 +272,14 @@ function entries(){
   let list=fromRows(data.rows);
   outbox.forEach(o=>{
     if(o.op==='remove'){list=list.filter(e=>e.id!==o.id);return}
-    const e=o.entry;
-    list=list.filter(x=>x.id!==e.id);
-    if(monthOf(e.date)===data.month)list.push(Object.assign({},e,{pending:true,failed:o.err||''}));
+    const e=o.entry,item=Object.assign({},e,{pending:true,failed:o.err||''});
+    const i=list.findIndex(x=>x.id===e.id);
+    if(i>=0&&list[i].date.slice(0,10)===e.date.slice(0,10)&&monthOf(e.date)===data.month){list[i]=item;return}
+    if(i>=0)list.splice(i,1);
+    if(monthOf(e.date)===data.month)list.push(item);
   });
-  return list.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+  const day=x=>x.date.slice(0,10);
+  return list.sort((a,b)=>day(a)<day(b)?-1:day(a)>day(b)?1:0);
 }
 function ledger(name){
   const rows=[];let run=data&&data.opening?(data.opening[name]||0):0;
@@ -355,7 +365,7 @@ function status(){
 $('stat').onclick=()=>{flush();load()};
 window.addEventListener('online',()=>{netOk=true;flush();load(true)});
 window.addEventListener('offline',()=>{netOk=false;status()});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&cfg){flush();if(Date.now()-lastLoad>60000)load(true)}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(!editS&&!$('sAmt').value)$('sDate').value=todayStr();if(!editR&&!$('rAmt').value)$('rDate').value=todayStr();if(cur==='S')update();if(cur==='R')updR()}if(document.visibilityState==='visible'&&cfg){flush();if(Date.now()-lastLoad>60000)load(true)}});
 
 /* ---------- Toast ---------- */
 function toast(msg,undo){
@@ -402,8 +412,20 @@ function renderPeople(fill){
   $('splitTitle').textContent=shared?'Split between people':'Split';
   $('people').innerHTML=splitNames().map(n=>`<div class="p"><span>${esc(n)}</span><input inputmode="numeric" pattern="[0-9]*" placeholder="0" aria-label="Amount for ${esc(n)}" data-n="${esc(n)}" ${shared?'':'readonly'} value="${shared?(fill&&fill[n]||''):(amt||'')}"></div>`).join('');
   $('people').querySelectorAll('input').forEach(el=>el.addEventListener('input',()=>{digits(el);update()}));
-  $('hint').textContent=shared?'Leave a box empty for anyone not included. Empty counts as 0.':'Only you for this category, so Me is filled with the full amount automatically.';
+  $('hint').textContent=shared?'Leave a box empty for anyone not included. Empty counts as 0.':'Personal is only for you, so Me is filled with the full amount automatically.';
   update();
+}
+function firstDay(){const ms=data&&data.months;if(!ms||!ms.length)return'';const[m,y]=ms[0].split(' ');return `${y}-${pad(MONTHS.indexOf(m)+1)}-01`}
+function dateOk(id){
+  const el=$(id),v=el.value,t=todayStr(),min=firstDay();
+  el.max=t;if(min)el.min=min;
+  const h=$(id+'Hint');let msg='',bad=false;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(v)){msg='Pick a date';bad=true}
+  else if(v>t){msg='The date cannot be in the future';bad=true}
+  else if(min&&v<min){msg='The app started on '+showDay(min)+'. Older entries stay in your old sheet';bad=true}
+  else if(v!==t)msg='Will be saved after the other entries of '+showDay(v);
+  h.textContent=msg;h.classList.toggle('hide',!msg);h.classList.toggle('errt',bad);h.classList.toggle('hint',!bad);
+  return !bad;
 }
 function update(){
   const shared=SHARED.includes($('sCat').value),amt=num($('sAmt').value);
@@ -414,28 +436,32 @@ function update(){
   r.textContent=rem<0?`Over by ${rs(-rem)}`:`Remaining ${rs(rem)}`;
   r.classList.toggle('ok',amt>0&&rem===0);r.classList.toggle('over',rem<0);
   $('fillMe').classList.toggle('hide',!(shared&&rem>0&&amt>0));
-  $('sBtn').disabled=!(amt>0&&rem===0);
+  const dOk=dateOk('sDate');
+  $('sBtn').disabled=!(amt>0&&rem===0&&dOk);
   $('sBtn').textContent=editS?'Save changes':'Submit spend';
-  $('sNoteWrap').classList.toggle('hide',$('sCat').value!=='Others');
 }
 $('sAmt').addEventListener('input',()=>{digits($('sAmt'));update()});
-$('sCat').addEventListener('change',()=>renderPeople(shares()));
+$('sDate').addEventListener('input',update);$('sDate').addEventListener('change',update);
+let lastCat='Personal';
+$('sCat').addEventListener('change',()=>{const was=lastCat;lastCat=$('sCat').value;renderPeople(SHARED.includes(was)?shares():null)});
 $('fillMe').onclick=()=>{const me=$('people').querySelector('input[data-n="Me"]');if(!me)return;const rem=num($('sAmt').value)-sum(shares());me.value=num(me.value)+rem;update()};
-function resetS(){editS=null;$('sEdit').classList.add('hide');$('sAmt').value='';$('sNote').value='';$('sMethod').selectedIndex=0;$('sCat').selectedIndex=0;renderPeople()}
-function loadS(d){$('sAmt').value=d.amount;$('sMethod').value=d.method;$('sCat').value=d.category;$('sNote').value=d.note||'';renderPeople(d.shares)}
+function resetS(){editS=null;$('sEdit').classList.add('hide');$('sAmt').value='';$('sNote').value='';$('sDate').value=todayStr();$('sMethod').selectedIndex=0;$('sCat').selectedIndex=0;lastCat=$('sCat').value;renderPeople()}
+function loadS(d){$('sAmt').value=d.amount;$('sDate').value=d.date.slice(0,10);$('sMethod').value=d.method;$('sCat').value=d.category;lastCat=d.category;$('sNote').value=d.note||'';renderPeople(d.shares)}
 function readS(){
   const s={};Object.entries(shares()).forEach(([k,v])=>{if(v>0)s[k]=v});
   const c=$('sCat').value;
-  return{type:'spend',amount:num($('sAmt').value),method:$('sMethod').value,category:c,note:c==='Others'?$('sNote').value.trim():'',shares:s};
+  return{type:'spend',amount:num($('sAmt').value),method:$('sMethod').value,category:c,note:$('sNote').value.trim(),shares:s,day:$('sDate').value};
 }
+function stampFor(d,orig){const day=d.day;delete d.day;return orig&&orig.slice(0,10)===day?orig:`${day} ${timeStr()}`}
+function savedMsg(kind,date){const day=date.slice(0,10);const where=day===todayStr()?'':` for ${showDay(day)}`;return netOk?`${kind} saved${where}`:`Saved on this device${where}, will send when online`}
 $('sBtn').onclick=()=>{
   if($('sBtn').disabled)return;
   const d=readS();
-  if(editS){const e=Object.assign({},d,{id:editS.id,date:editS.date});enqueue({op:'update',entry:e});resetS();toast('Changes saved');backToPerson();return}
-  const e=Object.assign({id:newId(),date:nowStr()},d);
+  if(editS){const e=Object.assign({},d,{id:editS.id});e.date=stampFor(e,editS.date);enqueue({op:'update',entry:e});resetS();toast('Changes saved');backToPerson();return}
+  const e=Object.assign({id:newId()},d);e.date=stampFor(e);
   enqueue({op:'add',entry:e});
   resetS();
-  toast(netOk?'Spend saved':'Saved on this device, will send when online',()=>{enqueue({op:'remove',id:e.id});loadS(e);toast('Entry removed. Fix it and submit again')});
+  toast(savedMsg('Spend',e.date),()=>{enqueue({op:'remove',id:e.id});loadS(e);toast('Entry removed. Fix it and submit again')});
 };
 $('sEditX').onclick=()=>{resetS();backToPerson()};
 
@@ -451,22 +477,22 @@ function buildFrom(){
 }
 function updR(){
   digits($('rAmt'));
-  $('rBtn').disabled=!(num($('rAmt').value)>0);
+  const dOk=dateOk('rDate');
+  $('rBtn').disabled=!(num($('rAmt').value)>0&&dOk);
   $('rBtn').textContent=editR?'Save changes':'Submit received';
-  $('rNoteWrap').classList.toggle('hide',$('rFrom').value!=='Others');
 }
-$('rAmt').addEventListener('input',updR);$('rFrom').addEventListener('change',updR);
-function resetR(){editR=null;$('rEdit').classList.add('hide');$('rAmt').value='';$('rNote').value='';$('rMethod').selectedIndex=0;buildFrom();$('rFrom').selectedIndex=0;updR()}
-function loadR(d){$('rAmt').value=d.amount;$('rMethod').value=d.method;buildFrom();$('rFrom').value=d.from;$('rNote').value=d.note||'';updR()}
-function readR(){const f=$('rFrom').value;return{type:'received',amount:num($('rAmt').value),method:$('rMethod').value,from:f,note:f==='Others'?$('rNote').value.trim():''}}
+$('rAmt').addEventListener('input',updR);$('rDate').addEventListener('input',updR);$('rDate').addEventListener('change',updR);$('rFrom').addEventListener('change',updR);
+function resetR(){editR=null;$('rEdit').classList.add('hide');$('rAmt').value='';$('rNote').value='';$('rDate').value=todayStr();$('rMethod').selectedIndex=0;buildFrom();$('rFrom').selectedIndex=0;updR()}
+function loadR(d){$('rAmt').value=d.amount;$('rDate').value=d.date.slice(0,10);$('rMethod').value=d.method;buildFrom();$('rFrom').value=d.from;$('rNote').value=d.note||'';updR()}
+function readR(){const f=$('rFrom').value;return{type:'received',amount:num($('rAmt').value),method:$('rMethod').value,from:f,note:$('rNote').value.trim(),day:$('rDate').value}}
 $('rBtn').onclick=()=>{
   if($('rBtn').disabled)return;
   const d=readR();
-  if(editR){const e=Object.assign({},d,{id:editR.id,date:editR.date});enqueue({op:'update',entry:e});resetR();toast('Changes saved');backToPerson();return}
-  const e=Object.assign({id:newId(),date:nowStr()},d);
+  if(editR){const e=Object.assign({},d,{id:editR.id});e.date=stampFor(e,editR.date);enqueue({op:'update',entry:e});resetR();toast('Changes saved');backToPerson();return}
+  const e=Object.assign({id:newId()},d);e.date=stampFor(e);
   enqueue({op:'add',entry:e});
   resetR();
-  toast(netOk?'Received saved':'Saved on this device, will send when online',()=>{enqueue({op:'remove',id:e.id});loadR(e);toast('Entry removed. Fix it and submit again')});
+  toast(savedMsg('Received',e.date),()=>{enqueue({op:'remove',id:e.id});loadR(e);toast('Entry removed. Fix it and submit again')});
 };
 $('rEditX').onclick=()=>{resetR();backToPerson()};
 
@@ -649,6 +675,7 @@ document.addEventListener('touchend',()=>{
 
 /* ---------- Start ---------- */
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+$('sDate').value=todayStr();$('rDate').value=todayStr();
 if(!cfg)openSetup(false);
 else{tab('S');status();load(true);flush()}
 }

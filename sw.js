@@ -1,6 +1,6 @@
 // Keeps the app working without internet. Only the app's own files are cached;
 // requests to your Google Sheet are never touched here.
-const CACHE = 'expenses-v1';
+const CACHE = 'expenses-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable.png'];
 
 self.addEventListener('install', e => {
